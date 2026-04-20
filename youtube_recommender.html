@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube おすすめファインダー</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --border: rgba(0,0,0,0.12);
+    --border-hover: rgba(0,0,0,0.3); --text: #1a1a1a; --text2: #666; --text3: #999;
+    --purple-bg: #EEEDFE; --purple-text: #3C3489;
+    --teal-bg: #E1F5EE; --teal-text: #085041;
+    --accent: #534AB7; --accent-light: #EEEDFE;
+    --danger: #E24B4A; --danger-light: #FCEBEB;
+    --radius: 12px; --radius-sm: 8px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; font-size: 15px; }
+
+  .app-header { background: var(--surface); border-bottom: 0.5px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 56px; position: sticky; top: 0; z-index: 100; }
+  .logo { font-size: 16px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .logo-icon { width: 28px; height: 28px; background: #FF0000; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .logo-icon svg { width: 16px; height: 16px; fill: white; }
+  .nav-tabs { display: flex; gap: 4px; }
+  .nav-tab { padding: 6px 16px; border-radius: var(--radius-sm); font-size: 14px; cursor: pointer; border: none; background: none; color: var(--text2); transition: all 0.15s; }
+  .nav-tab.active { background: var(--accent-light); color: var(--accent); font-weight: 500; }
+  .nav-tab:hover:not(.active) { background: var(--bg); }
+
+  .main { max-width: 900px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  .gas-banner { background: #FFF9E6; border: 0.5px solid #EFB800; border-radius: var(--radius); padding: 14px 18px; margin-bottom: 24px; display: flex; align-items: center; gap: 12px; }
+  .gas-banner-icon { font-size: 20px; flex-shrink: 0; }
+  .gas-banner-text { flex: 1; font-size: 13px; color: #7a6000; line-height: 1.5; }
+  .gas-banner.connected .gas-banner-text { color: var(--teal-text); }
+  .gas-url-form { display: flex; gap: 8px; margin-top: 8px; }
+  .gas-url-form input { flex: 1; font-size: 13px; padding: 6px 10px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: white; color: var(--text); }
+  .gas-url-form button { padding: 6px 14px; font-size: 13px; background: #EFB800; color: #3a2d00; border: none; border-radius: var(--radius-sm); cursor: pointer; font-weight: 500; white-space: nowrap; }
+
+  .filters-section { margin-bottom: 20px; }
+  .filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  @media (max-width: 600px) { .filter-row { grid-template-columns: 1fr 1fr; } }
+  .filter-group label { display: block; font-size: 11px; color: var(--text3); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .filter-group select, .filter-group input { width: 100%; padding: 8px 12px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: var(--surface); color: var(--text); outline: none; transition: border-color 0.15s; }
+  .filter-group select:focus, .filter-group input:focus { border-color: var(--accent); }
+
+  .mood-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .mood-tag { font-size: 13px; padding: 6px 16px; border-radius: 20px; border: 0.5px solid var(--border); cursor: pointer; background: var(--surface); color: var(--text2); transition: all 0.15s; user-select: none; }
+  .mood-tag:hover { border-color: var(--border-hover); }
+  .mood-tag.active { background: var(--purple-bg); border-color: #AFA9EC; color: var(--purple-text); font-weight: 500; }
+
+  .results-meta { font-size: 13px; color: var(--text3); margin-bottom: 14px; }
+  .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; cursor: pointer; transition: border-color 0.15s, transform 0.1s; text-decoration: none; display: block; }
+  .card:hover { border-color: var(--border-hover); transform: translateY(-1px); }
+  .card-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+
+  /* アバター（文字 or アイコン画像） */
+  .avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; flex-shrink: 0; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .avatar-fallback { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; flex-shrink: 0; }
+
+  .card-info { flex: 1; min-width: 0; }
+  .card-name { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-subs { font-size: 12px; color: var(--text3); margin-top: 2px; }
+  .card-desc { font-size: 13px; color: var(--text2); line-height: 1.6; margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { font-size: 11px; padding: 3px 10px; border-radius: 10px; font-weight: 500; }
+  .badge-cat { background: var(--purple-bg); color: var(--purple-text); }
+  .badge-mood { background: var(--teal-bg); color: var(--teal-text); }
+
+  .empty { text-align: center; padding: 60px 20px; color: var(--text3); grid-column: 1/-1; }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  .empty p { font-size: 14px; line-height: 1.6; }
+
+  .loading { text-align: center; padding: 60px; color: var(--text3); font-size: 14px; }
+  .spinner { width: 28px; height: 28px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #adminPanel { display: none; }
+  .admin-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .admin-header h2 { font-size: 18px; font-weight: 600; }
+  .btn { padding: 8px 18px; border-radius: var(--radius-sm); font-size: 14px; cursor: pointer; border: 0.5px solid var(--border); background: var(--surface); color: var(--text); transition: all 0.15s; font-weight: 500; }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .btn-primary:hover { background: #3C3489; border-color: #3C3489; }
+  .btn-danger { background: var(--danger-light); color: var(--danger); border-color: #F09595; }
+
+  .admin-table-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+  th { background: var(--bg); padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 0.5px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 0.5px solid var(--border); vertical-align: middle; color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg); }
+  .td-name { font-weight: 500; }
+  .td-actions { display: flex; gap: 6px; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+  .admin-avatar { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+  .admin-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 20px; }
+  .modal-bg.hidden { display: none; }
+  .modal { background: var(--surface); border-radius: var(--radius); padding: 28px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+  .modal h3 { font-size: 17px; font-weight: 600; margin-bottom: 20px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-field { display: flex; flex-direction: column; gap: 5px; }
+  .form-field.full { grid-column: 1 / -1; }
+  .form-field label { font-size: 12px; color: var(--text2); font-weight: 500; }
+  .form-field input, .form-field select, .form-field textarea { padding: 8px 12px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; background: var(--surface); color: var(--text); outline: none; font-family: inherit; transition: border-color 0.15s; }
+  .form-field input:focus, .form-field select:focus, .form-field textarea:focus { border-color: var(--accent); }
+  .form-field textarea { resize: vertical; min-height: 70px; }
+  .form-field small { font-size: 11px; color: var(--text3); }
+  .color-preview { display: flex; gap: 8px; align-items: center; }
+  .color-preview .preview-circle { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; border: 0.5px solid var(--border); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; padding-top: 18px; border-top: 0.5px solid var(--border); }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: white; padding: 10px 20px; border-radius: 8px; font-size: 14px; z-index: 300; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    </div>
+    YouTube おすすめファインダー
+  </div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="showPanel('browse')">おすすめを見る</button>
+    <button class="nav-tab" onclick="showPanel('admin')">管理画面</button>
+  </div>
+</header>
+
+<main class="main">
+  <div class="gas-banner" id="gasBanner">
+    <div class="gas-banner-icon">⚙️</div>
+    <div class="gas-banner-text">
+      <strong>Googleスプレッドシートと連携する</strong><br>
+      GASをデプロイ後、発行されたWebアプリURLを入力してください。
+      <div class="gas-url-form">
+        <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/..." />
+        <button onclick="saveGasUrl()">接続する</button>
+      </div>
+    </div>
+  </div>
+  <div class="gas-banner connected" id="gasBannerOk" style="display:none;background:var(--teal-bg);border-color:#5DCAA5;">
+    <div class="gas-banner-icon">✅</div>
+    <div class="gas-banner-text">スプレッドシートと接続中 &nbsp;<a href="#" onclick="resetGasUrl()" style="color:inherit;font-size:12px;">[解除]</a></div>
+  </div>
+
+  <div id="browsePanel">
+    <div class="filters-section">
+      <div class="filter-row">
+        <div class="filter-group">
+          <label>カテゴリ</label>
+          <select id="catFilter" onchange="renderCards()">
+            <option value="">すべて</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>登録者数</label>
+          <select id="sizeFilter" onchange="renderCards()">
+            <option value="">すべて</option>
+            <option value="1000万人以上">1000万人以上</option>
+            <option value="100〜1000万人">100〜1000万人</option>
+            <option value="10〜100万人">10〜100万人</option>
+            <option value="1〜10万人">1〜10万人</option>
+            <option value="1万人未満">1万人未満</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label>名前で検索</label>
+          <input type="text" id="searchInput" placeholder="検索..." oninput="renderCards()">
+        </div>
+      </div>
+      <div class="mood-row" id="moodTags"></div>
+    </div>
+    <div class="results-meta" id="resultsMeta"></div>
+    <div class="cards-grid" id="cardsGrid">
+      <div class="loading"><div class="spinner"></div>読み込み中...</div>
+    </div>
+  </div>
+
+  <div id="adminPanel">
+    <div class="admin-header">
+      <h2>YouTuber 管理</h2>
+      <button class="btn btn-primary" onclick="openModal()">＋ 追加する</button>
+    </div>
+    <div class="admin-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>アイコン</th><th>チャンネル名</th><th>カテゴリ</th><th>登録者数</th><th>気分</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="adminTable"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="modal-bg hidden" id="modalBg">
+  <div class="modal">
+    <h3 id="modalTitle">YouTuberを追加</h3>
+    <div class="form-grid">
+      <div class="form-field full">
+        <label>チャンネル名 *</label>
+        <input type="text" id="f_name" placeholder="例: ヒカキン">
+      </div>
+      <div class="form-field full">
+        <label>チャンネルURL *</label>
+        <input type="text" id="f_url" placeholder="https://www.youtube.com/@...">
+      </div>
+      <div class="form-field full">
+        <label>アイコン画像URL（任意）</label>
+        <input type="text" id="f_iconUrl" placeholder="https://yt3.googleusercontent.com/...">
+        <small>YouTube APIで自動取得された場合は自動入力されます</small>
+      </div>
+      <div class="form-field">
+        <label>カテゴリ *</label>
+        <select id="f_category">
+          <option>エンタメ</option><option>ゲーム</option><option>料理</option>
+          <option>教育</option><option>旅行</option><option>音楽</option>
+          <option>生き物</option><option>テクノロジー</option><option>スポーツ</option><option>その他</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>登録者数</label>
+        <select id="f_subs">
+          <option>1000万人以上</option><option>100〜1000万人</option>
+          <option>10〜100万人</option><option>1〜10万人</option><option>1万人未満</option>
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>気分タグ（複数選択可）</label>
+        <div id="moodCheckboxes" style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 0;"></div>
+      </div>
+      <div class="form-field full">
+        <label>説明文</label>
+        <textarea id="f_desc" placeholder="チャンネルの紹介文..."></textarea>
+      </div>
+      <div class="form-field">
+        <label>アバター文字（アイコンなし時に表示）</label>
+        <input type="text" id="f_avatar" maxlength="2" placeholder="例: ヒ">
+      </div>
+      <div class="form-field">
+        <label>アバター色プレビュー</label>
+        <div class="color-preview">
+          <div class="preview-circle" id="colorPreview" style="background:#EEEDFE;color:#3C3489;">ヒ</div>
+          <div style="flex:1;">
+            <div style="font-size:11px;color:var(--text3);margin-bottom:4px;">背景</div>
+            <input type="color" id="f_color" value="#EEEDFE" oninput="updatePreview()" style="width:60px;height:28px;padding:2px;border:0.5px solid var(--border);border-radius:4px;cursor:pointer;">
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:11px;color:var(--text3);margin-bottom:4px;">文字</div>
+            <input type="color" id="f_textColor" value="#3C3489" oninput="updatePreview()" style="width:60px;height:28px;padding:2px;border:0.5px solid var(--border);border-radius:4px;cursor:pointer;">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveYouTuber()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let ALL_DATA = [];
+let GAS_URL = localStorage.getItem("gasUrl") || "";
+let activeMood = "";
+let editingRow = null;
+
+const MOODS = ["笑いたい", "学びたい", "ゆったり", "暇つぶし", "集中したい", "寝る前に"];
+const FALLBACK_DATA = [
+  { row:2, name:"東海オンエア", url:"https://www.youtube.com/@toukai_onair", category:"エンタメ", mood:["笑いたい","暇つぶし"], subs:"1000万人以上", desc:"愛知の6人組。バラエティ豊かな企画で国内トップクラスの人気。", avatar:"東", color:"#EEEDFE", textColor:"#3C3489", iconUrl:"" },
+  { row:3, name:"ヒカキン", url:"https://www.youtube.com/@HikakinTV", category:"エンタメ", mood:["笑いたい","暇つぶし"], subs:"1000万人以上", desc:"日本YouTubeの先駆者。ビートボックスからゲーム・グルメまで幅広く。", avatar:"ヒ", color:"#E6F1FB", textColor:"#0C447C", iconUrl:"" },
+  { row:4, name:"ドズル社", url:"https://www.youtube.com/@dozlesya", category:"ゲーム", mood:["笑いたい","暇つぶし","ゆったり"], subs:"100〜1000万人", desc:"マインクラフトを中心としたゲーム実況。チームプレーが楽しい。", avatar:"ド", color:"#EAF3DE", textColor:"#27500A", iconUrl:"" },
+];
+
+window.addEventListener("DOMContentLoaded", () => {
+  initMoodTags();
+  initMoodCheckboxes();
+  updateGasBanner();
+  loadData();
+  document.getElementById("f_avatar").addEventListener("input", updatePreview);
+});
+
+function saveGasUrl() {
+  const url = document.getElementById("gasUrlInput").value.trim();
+  if (!url.startsWith("https://script.google.com")) { showToast("正しいGAS URLを入力してください"); return; }
+  GAS_URL = url;
+  localStorage.setItem("gasUrl", url);
+  updateGasBanner();
+  loadData();
+}
+function resetGasUrl() {
+  GAS_URL = ""; localStorage.removeItem("gasUrl");
+  updateGasBanner(); ALL_DATA = FALLBACK_DATA; renderCards(); renderAdmin();
+}
+function updateGasBanner() {
+  document.getElementById("gasBanner").style.display = GAS_URL ? "none" : "flex";
+  document.getElementById("gasBannerOk").style.display = GAS_URL ? "flex" : "none";
+}
+
+async function loadData() {
+  if (!GAS_URL) { ALL_DATA = FALLBACK_DATA; renderCards(); renderAdmin(); return; }
+  try {
+    const res = await fetch(GAS_URL + "?action=list");
+    ALL_DATA = await res.json();
+    updateCategoryOptions(); renderCards(); renderAdmin();
+  } catch(e) {
+    showToast("データの読み込みに失敗しました。サンプルデータを表示します。");
+    ALL_DATA = FALLBACK_DATA; renderCards(); renderAdmin();
+  }
+}
+
+function updateCategoryOptions() {
+  const cats = [...new Set(ALL_DATA.map(y => y.category))].sort();
+  const sel = document.getElementById("catFilter");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">すべて</option>' + cats.map(c => `<option value="${c}">${c}</option>`).join("");
+  if (cur) sel.value = cur;
+}
+
+function initMoodTags() {
+  document.getElementById("moodTags").innerHTML = ["すべて",...MOODS].map(m =>
+    `<span class="mood-tag ${m==="すべて"?"active":""}" onclick="setMood('${m}')">${m}</span>`
+  ).join("");
+}
+function setMood(mood) {
+  activeMood = mood === "すべて" ? "" : mood;
+  document.querySelectorAll(".mood-tag").forEach(t => t.classList.toggle("active", t.textContent === mood));
+  renderCards();
+}
+
+// アバター要素を生成（アイコン画像 or 文字）
+function makeAvatarEl(y, size = 42) {
+  if (y.iconUrl) {
+    return `<div class="avatar" style="width:${size}px;height:${size}px;">
+      <img src="${escHtml(y.iconUrl)}" alt="${escHtml(y.name)}"
+        onerror="this.parentElement.innerHTML='<span>${escHtml(y.avatar)}</span>';this.parentElement.style.background='${escHtml(y.color)}';this.parentElement.style.color='${escHtml(y.textColor)}';">
+    </div>`;
+  }
+  return `<div class="avatar" style="width:${size}px;height:${size}px;background:${escHtml(y.color)};color:${escHtml(y.textColor)};">${escHtml(y.avatar)}</div>`;
+}
+
+function renderCards() {
+  const cat = document.getElementById("catFilter").value;
+  const size = document.getElementById("sizeFilter").value;
+  const q = document.getElementById("searchInput").value.toLowerCase();
+  const filtered = ALL_DATA.filter(y => {
+    if (cat && y.category !== cat) return false;
+    if (size && y.subs !== size) return false;
+    if (activeMood && !y.mood.includes(activeMood)) return false;
+    if (q && !y.name.toLowerCase().includes(q) && !(y.desc||"").toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById("resultsMeta").textContent = `${filtered.length}件のチャンネルが見つかりました`;
+  const grid = document.getElementById("cardsGrid");
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="empty"><div class="empty-icon">🔍</div><p>条件に合うYouTuberが見つかりませんでした。<br>フィルターを変えてみてください。</p></div>`;
+    return;
+  }
+  grid.innerHTML = filtered.map(y => `
+    <a class="card" href="${escHtml(y.url)}" target="_blank" rel="noopener">
+      <div class="card-header">
+        ${makeAvatarEl(y, 42)}
+        <div class="card-info">
+          <div class="card-name">${escHtml(y.name)}</div>
+          <div class="card-subs">${escHtml(y.subs)}</div>
+        </div>
+      </div>
+      <div class="card-desc">${escHtml(y.desc||"")}</div>
+      <div class="card-badges">
+        <span class="badge badge-cat">${escHtml(y.category)}</span>
+        ${(y.mood||[]).map(m => `<span class="badge badge-mood">${escHtml(m)}</span>`).join("")}
+      </div>
+    </a>
+  `).join("");
+}
+
+function renderAdmin() {
+  document.getElementById("adminTable").innerHTML = ALL_DATA.map(y => `
+    <tr>
+      <td>
+        <div class="admin-avatar" style="background:${escHtml(y.color)};color:${escHtml(y.textColor)};">
+          ${y.iconUrl
+            ? `<img src="${escHtml(y.iconUrl)}" alt="${escHtml(y.name)}" onerror="this.style.display='none'">`
+            : escHtml(y.avatar)}
+        </div>
+      </td>
+      <td class="td-name">${escHtml(y.name)}</td>
+      <td><span class="badge badge-cat">${escHtml(y.category)}</span></td>
+      <td>${escHtml(y.subs)}</td>
+      <td>${(y.mood||[]).map(m => `<span class="badge badge-mood" style="margin:2px;">${escHtml(m)}</span>`).join("")}</td>
+      <td>
+        <div class="td-actions">
+          <button class="btn btn-sm" onclick="openModal(${y.row})">編集</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteYouTuber(${y.row},'${escHtml(y.name)}')">削除</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function initMoodCheckboxes() {
+  document.getElementById("moodCheckboxes").innerHTML = MOODS.map(m => `
+    <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;">
+      <input type="checkbox" value="${m}" style="width:14px;height:14px;accent-color:var(--accent);">
+      ${m}
+    </label>
+  `).join("");
+}
+
+function openModal(row = null) {
+  editingRow = row;
+  document.getElementById("modalTitle").textContent = row ? "YouTuberを編集" : "YouTuberを追加";
+  if (row) {
+    const y = ALL_DATA.find(d => d.row === row);
+    if (y) {
+      document.getElementById("f_name").value = y.name;
+      document.getElementById("f_url").value = y.url;
+      document.getElementById("f_iconUrl").value = y.iconUrl || "";
+      document.getElementById("f_category").value = y.category;
+      document.getElementById("f_subs").value = y.subs;
+      document.getElementById("f_desc").value = y.desc;
+      document.getElementById("f_avatar").value = y.avatar;
+      document.getElementById("f_color").value = y.color;
+      document.getElementById("f_textColor").value = y.textColor;
+      document.querySelectorAll("#moodCheckboxes input").forEach(cb => cb.checked = (y.mood||[]).includes(cb.value));
+    }
+  } else {
+    ["f_name","f_url","f_iconUrl","f_desc"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("f_avatar").value = "";
+    document.getElementById("f_color").value = "#EEEDFE";
+    document.getElementById("f_textColor").value = "#3C3489";
+    document.querySelectorAll("#moodCheckboxes input").forEach(cb => cb.checked = false);
+  }
+  updatePreview();
+  document.getElementById("modalBg").classList.remove("hidden");
+}
+
+function closeModal() { document.getElementById("modalBg").classList.add("hidden"); editingRow = null; }
+
+function updatePreview() {
+  const p = document.getElementById("colorPreview");
+  p.style.background = document.getElementById("f_color").value;
+  p.style.color = document.getElementById("f_textColor").value;
+  p.textContent = document.getElementById("f_avatar").value || "?";
+}
+
+async function saveYouTuber() {
+  const name = document.getElementById("f_name").value.trim();
+  const url  = document.getElementById("f_url").value.trim();
+  if (!name || !url) { showToast("チャンネル名とURLは必須です"); return; }
+  const mood = [...document.querySelectorAll("#moodCheckboxes input:checked")].map(cb => cb.value);
+  const youtuber = {
+    name, url,
+    iconUrl:   document.getElementById("f_iconUrl").value.trim(),
+    category:  document.getElementById("f_category").value,
+    subs:      document.getElementById("f_subs").value,
+    mood, desc: document.getElementById("f_desc").value.trim(),
+    avatar:    document.getElementById("f_avatar").value || name[0],
+    color:     document.getElementById("f_color").value,
+    textColor: document.getElementById("f_textColor").value,
+    active: true,
+  };
+  if (!GAS_URL) {
+    if (editingRow) {
+      const idx = ALL_DATA.findIndex(d => d.row === editingRow);
+      if (idx !== -1) ALL_DATA[idx] = { ...ALL_DATA[idx], ...youtuber };
+    } else {
+      ALL_DATA.push({ ...youtuber, row: Date.now() });
+    }
+    showToast(editingRow ? "更新しました（ローカル）" : "追加しました（ローカル）");
+  } else {
+    try {
+      const action = editingRow ? "update" : "add";
+      const body   = editingRow ? { action, row: editingRow, youtuber } : { action, youtuber };
+      const res    = await fetch(GAS_URL, { method: "POST", body: JSON.stringify(body) });
+      const json   = await res.json();
+      showToast(json.message || "保存しました");
+      await loadData();
+    } catch(e) { showToast("保存に失敗しました"); return; }
+  }
+  closeModal(); renderCards(); renderAdmin();
+}
+
+async function deleteYouTuber(row, name) {
+  if (!confirm(`「${name}」を非表示にしますか？`)) return;
+  if (!GAS_URL) {
+    ALL_DATA = ALL_DATA.filter(d => d.row !== row);
+    showToast("削除しました（ローカル）");
+  } else {
+    try {
+      const res  = await fetch(GAS_URL, { method:"POST", body: JSON.stringify({ action:"delete", row }) });
+      const json = await res.json();
+      showToast(json.message);
+      await loadData();
+    } catch(e) { showToast("削除に失敗しました"); return; }
+  }
+  renderCards(); renderAdmin();
+}
+
+function showPanel(panel) {
+  document.getElementById("browsePanel").style.display = panel === "browse" ? "block" : "none";
+  document.getElementById("adminPanel").style.display  = panel === "admin"  ? "block" : "none";
+  document.querySelectorAll(".nav-tab").forEach((t,i) => t.classList.toggle("active", (i===0) === (panel==="browse")));
+}
+
+function escHtml(s) {
+  return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2500);
+}
+</script>
+</body>
+</html>
